@@ -2,9 +2,16 @@
 # The hs installer. Usage:
 #   curl -fsSL https://raw.githubusercontent.com/superlcr/huasheng-cli/main/install.sh | sh
 #
+# Everything hs installs lives in ~/.hs (or $HS_HOME): the binary is ~/.hs/bin/hs, and
+# ~/.local/bin/hs is a symlink to it so the usual user PATH finds it. An existing
+# ~/.local/bin/hs that is not that symlink is moved to ~/.hs/backups/hs.<timestamp> first.
+# Shell profiles are never edited; if ~/.local/bin is not on PATH, the script says so.
+#
 # Overrides (private mirror / testing):
 #   HS_BASE_URL     where to download from, default the latest GitHub release
-#   HS_INSTALL_DIR  where to install, default ~/.local/bin
+#   HS_HOME         hs's home directory (absolute path), default ~/.hs
+#   HS_INSTALL_DIR  put the binary in this directory instead of $HS_HOME/bin. The directory is
+#                   then yours to put on PATH: no ~/.local/bin symlink is created or changed.
 #
 # sh, not bash: some minimal Linux images have no bash, and this is the very first
 # thing anyone runs. Being fussy here just turns people away.
@@ -12,9 +19,20 @@ set -eu
 
 REPO="${HS_REPO:-superlcr/huasheng-cli}"
 BASE_URL="${HS_BASE_URL:-https://github.com/$REPO/releases/latest/download}"
-INSTALL_DIR="${HS_INSTALL_DIR:-$HOME/.local/bin}"
+ROOT="${HS_HOME:-$HOME/.hs}"
 
 die() { echo "Error: $*" >&2; exit 1; }
+
+case "$ROOT" in /*) ;; *) die "HS_HOME must be an absolute path." ;; esac
+if [ -n "${HS_INSTALL_DIR:-}" ]; then
+  INSTALL_DIR="$HS_INSTALL_DIR"; LINK=""
+else
+  INSTALL_DIR="$ROOT/bin"; LINK="$HOME/.local/bin/hs"
+fi
+# Refuse before downloading anything: a directory in the way is not ours to move.
+if [ -n "$LINK" ] && [ -d "$LINK" ] && [ ! -L "$LINK" ]; then
+  die "$LINK is a directory, so the hs command link cannot be created there. Move it away and run this again."
+fi
 
 # ---- 1. Identify the platform ----
 # musl (Alpine and friends): the Linux build is linked against glibc and will not start there.
@@ -49,7 +67,9 @@ esac
 ASSET="hs-$PLATFORM.tar.gz"
 
 # ---- 2. Download ----
-TMP="$(mktemp -d)"
+# Scratch space is hs's own (~/.hs/tmp), not the system temp directory, and is removed on exit.
+mkdir -p "$ROOT/tmp"
+TMP="$(mktemp -d "$ROOT/tmp/install.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 echo "Downloading $ASSET ..."
 # A 25MB download with no feedback looks like a hang. curl draws its own progress bar
@@ -85,8 +105,8 @@ Stopping. Nothing has been installed."
 fi
 
 # ---- 4. Install ----
-# Not a plain `mv "$TMP/hs" "$INSTALL_DIR/hs"`: $TMP comes from `mktemp -d`, /tmp is tmpfs
-# on most Linux distributions, and $INSTALL_DIR lives under $HOME. Across filesystems `mv`
+# Not a plain `mv "$TMP/hs" "$INSTALL_DIR/hs"`: with HS_INSTALL_DIR the destination can sit on
+# another filesystem than $TMP (a mounted volume, /usr/local). Across filesystems `mv`
 # degrades into "copy, then unlink the source", which is not atomic. Interrupt that copy
 # (Ctrl-C, a full disk) and you are left with a half-written executable sitting on the PATH
 # — worse than a failed install. `hs upgrade` makes it likelier still, because the target
@@ -104,16 +124,44 @@ mv "$STAGE_FILE" "$INSTALL_DIR/hs"
 echo "Installed: $INSTALL_DIR/hs"
 "$INSTALL_DIR/hs" --version
 
-# ---- 5. PATH hint ----
+# ---- 5. The command link ----
+# One user-level symlink on the usual PATH; everything else stays in ~/.hs. Anything already
+# there (an older hs binary, someone else's link) is kept in ~/.hs/backups, never deleted.
+if [ -n "$LINK" ]; then
+  if [ ! -L "$LINK" ] || [ "$(readlink "$LINK")" != "$INSTALL_DIR/hs" ]; then
+    mkdir -p "$(dirname "$LINK")"
+    if [ -e "$LINK" ] || [ -L "$LINK" ]; then
+      mkdir -p "$ROOT/backups"
+      BACKUP="$ROOT/backups/hs.$(date +%Y%m%d%H%M%S)"
+      if [ -e "$BACKUP" ] || [ -L "$BACKUP" ]; then BACKUP="$BACKUP.$$"; fi
+      mv "$LINK" "$BACKUP"
+      echo "Moved the previous $LINK to $BACKUP"
+    fi
+    ln -s "$INSTALL_DIR/hs" "$LINK"
+  fi
+  echo "Command: $LINK -> $INSTALL_DIR/hs"
+  PATH_DIR="$(dirname "$LINK")"
+else
+  PATH_DIR="$INSTALL_DIR"
+fi
+
+# ---- 6. PATH hint ----
 case ":$PATH:" in
-  *":$INSTALL_DIR:"*) ;;
+  *":$PATH_DIR:"*)
+     # Another hs earlier on PATH (an old install in /usr/local/bin, say) would still answer to `hs`.
+     FOUND="$(command -v hs 2>/dev/null || true)"
+     if [ -n "$FOUND" ] && [ "$FOUND" != "$PATH_DIR/hs" ] && [ "$FOUND" != "$INSTALL_DIR/hs" ]; then
+       echo ""
+       echo "Note: $FOUND comes first on your PATH and is a different hs."
+       echo "      Remove it, or put $PATH_DIR before $(dirname "$FOUND") in PATH."
+     fi ;;
   *) echo ""
-     echo "Note: $INSTALL_DIR is not on your PATH. Add this line to ~/.zshrc or ~/.bashrc:"
-     echo "    export PATH=\"$INSTALL_DIR:\$PATH\"" ;;
+     echo "Note: $PATH_DIR is not on your PATH. Add this line to ~/.zshrc or ~/.bashrc:"
+     echo "    export PATH=\"$PATH_DIR:\$PATH\"" ;;
 esac
 echo ""
 # Someone upgrading is usually already signed in — telling them to sign in again is noise.
-if [ -f "${HS_CREDENTIALS_FILE:-$HOME/.hs/credentials.json}" ]; then
+if [ -f "${HS_CREDENTIALS_FILE:-$ROOT/credentials.json}" ]; then
   echo "Next:  hs --help    (you are still signed in)"
 else
   echo "Next:  hs auth login"

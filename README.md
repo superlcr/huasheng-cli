@@ -14,9 +14,15 @@
 ---
 
 `hs` brings [Huasheng](https://www.huasheng.cn)'s video creation pipeline to the command line.
-Give it a sentence or a script, and it handles storyboarding, narration, footage and
-composition — producing a video you can export or publish directly. You can step in and
-adjust at any point along the way.
+
+| | Standard video | Flow video |
+|---|---|---|
+| **What it is** | Huasheng's built-in storyboard-based editor | A reusable workflow published to Huasheng, with its own agent and tools |
+| **Input** | A sentence, a script, or a narration recording | A script you give the Flow; the Flow decides what to do with it |
+| **Control** | You confirm the storyboard and can tweak each clip | You reply in conversation and follow the Flow's questions |
+| **Command** | `hs make --script "..."` | `hs make --flow <id> --script "..."` |
+
+For either path, install hs, sign in once, and optionally set up an AI client — then hs handles the rest.
 
 **A single self-contained binary.** No Node, no Python, no runtime to install.
 Every command supports `--json`, designed for scripts and AI clients.
@@ -41,8 +47,11 @@ curl -fsSL https://raw.githubusercontent.com/superlcr/huasheng-cli/main/install.
 irm https://raw.githubusercontent.com/superlcr/huasheng-cli/main/install.ps1 | iex
 ```
 
-Either installer downloads the package for your platform, **verifies its SHA256**, and extracts
-it to `~/.local/bin` (`%LOCALAPPDATA%\Programs\hs` on Windows).
+Either installer downloads the package for your platform, **verifies its SHA256**, and installs
+it into `~/.hs/bin`, where hs keeps all its files. On macOS and Linux, `~/.local/bin/hs` becomes a
+link to it (an existing file there is moved to `~/.hs/backups` first); shell profiles are not
+changed. On Windows, `~/.hs\bin` is added to your user PATH and the current session. No
+administrator rights are needed.
 
 **With npm**, if you already live in the Node ecosystem or just want to try it first:
 
@@ -137,7 +146,9 @@ transcribes the recording. Supported formats are mp3, wav, flac, mp4 and m4a; `h
 file itself and you never need an internal storage address.
 
 `hs make` approves the storyboard for you — that spends credits, and it prints how many. To read
-the storyboard and its price first, use the step-by-step commands instead. See the
+the storyboard and its price first, use the step-by-step commands instead: `hs project create`,
+`hs wait`, then `hs plan confirm --estimate` before `hs plan confirm`. Every command that spends
+credits takes `--estimate`, and `hs account bill` shows what was spent. See the
 [hs CLI guide](docs/cli.md) for parameters, step-by-step editing, resuming, and exporting. See
 [Scripting and automation](docs/automation.md) for JSON, exit codes, and batches.
 
@@ -155,6 +166,10 @@ the storyboard and its price first, use the step-by-step commands instead. See t
   }
 }
 ```
+
+An AI client with a terminal could run `hs` commands directly, but MCP is the better way in: every
+command reaches the assistant through one of three tools sorted by risk, so the client can ask you
+before anything that spends credits, goes public or deletes.
 
 This configuration simply tells the client to run `hs mcp serve` when Huasheng is needed. There is
 no separate hs MCP package to install, and you should not keep the command running yourself. If the
@@ -177,9 +192,10 @@ ChatGPT Desktop renders interactive timeline, preview, footage, and export cards
 
 1. Download **[huasheng.mcpb](https://github.com/superlcr/huasheng-cli/releases/latest/download/huasheng.mcpb)**
 2. Double-click it, then select Install in Claude Desktop
-3. Confirm the path to `hs`; the default is `~/.local/bin/hs`
+3. Confirm the path to `hs`. The default is `~/.hs/bin/hs`; on Windows change it to `%USERPROFILE%\.hs\bin\hs.exe`
 
-If you changed the install location, paste the full path from `which hs` (`where hs` on Windows).
+If you changed the install location, or upgraded from 0.6.x with `hs upgrade` (hs then stays at
+`~/.local/bin/hs` until the next upgrade), paste the full path from `which hs` (`where hs` on Windows).
 Continue if the first install warns that the extension is unsigned. Claude Desktop also renders
 interactive cards.
 
@@ -222,16 +238,36 @@ You can inspect and refine existing projects too:
 
 > Change the narrator to a warmer voice, and tell me the price first
 
-Confirming a storyboard spends credits, and publishing makes the video public. `hs` marks those
-and the other one-way tools (deleting a project, footage or a preference, joining the priority lane)
-as destructive, so a client that confirms destructive tools asks you first; `hs` itself does not
-prompt. Changing the voice after production and adding footage to the library spend credits too;
-the MCP tools quote the price when asked.
+The assistant runs hs commands through three tools. `hs_read` changes nothing (status, lists,
+waits, price quotes) and is safe to auto-approve. `hs_write` makes changes that can be undone, such
+as editing a clip. `hs_commit` spends quoted credits, goes public or deletes for good, such as
+approving a storyboard, publishing or deleting a project; the assistant quotes the price with
+`--estimate` first and needs your consent for each call. `hs_commit` is marked destructive, so a
+client that confirms destructive tools asks you first; `hs` itself does not prompt. `hs_help`,
+`hs_job` and `hs_login` cover usage, long jobs and sign-in. See
+[Agent plugin and MCP](docs/agents.md) for the full table and how to auto-approve `hs_read` only.
+
+## Flows
+
+A Flow is a reusable video workflow published to Huasheng, with its own agent and tools. Browse the
+published ones and make a video with one:
+
+```bash
+hs flow ls
+hs make --flow 123 --script "A short video about space" --out ./video.mp4
+```
+
+In an AI client, ask: "List the available Huasheng Flows and make this video with a suitable one."
+To build and publish your own Flow, see [Flows](docs/flows.md); for coding assistants, install the
+[agent plugin](docs/agents.md).
 
 ## More documentation
 
 - [hs CLI guide](docs/cli.md): step-by-step creation, states, and command groups
 - [Scripting and automation](docs/automation.md): JSON, exit codes, batch control, and IDs
+- [Flows](docs/flows.md): make videos with published Flows, and build and publish your own
+- [Agent plugin and MCP](docs/agents.md): per-client setup, checking the connection, and prompts
+- [Upgrading](docs/upgrading.md): hs, the plugin and MCP connection, and each Flow's SDK and Runtime
 - [Sign-in, privacy, and requirements](docs/security.md): credentials, network boundaries, platforms
 
 ## Safety boundaries
@@ -241,8 +277,8 @@ the MCP tools quote the price when asked.
   production and adding footage to the library, and those credits are not refunded. `hs` does what the
   command says and reports the cost; whether you are asked first is up to you, your script, or your AI client.
 - Scripts, narration recordings, and footage are uploaded to Huasheng for video creation; there is no separate telemetry
-  channel or background updater. The only other connection is a once-a-day check of the latest release number on GitHub,
-  which sends nothing but the hs version and can be turned off.
+  channel or background updater. The only other connection is an hourly check of the latest release number on GitHub
+  and npm (registry.npmjs.org, registry.npmmirror.com), which sends nothing but the hs version and can be turned off.
 
 ## Upgrading
 
@@ -252,12 +288,14 @@ hs upgrade
 
 For an installer build, this downloads the latest release, checks its SHA256, and swaps it in; for
 an npm install it runs `npm i -g @superlcr/hs@latest`. `hs` never downloads or replaces itself on
-its own. Once a day it asks for the latest release number and mentions it if yours is older; set
-`HS_NO_UPDATE_CHECK=1` to turn that off.
+its own. At most once an hour it asks GitHub and npm for the latest release number and mentions it if yours is
+older; set `HS_NO_UPDATE_CHECK=1` to turn that off. `hs upgrade --check` only reports. An AI client
+connected over MCP can also run the upgrade for you (`hs_commit` with `upgrade`) once you agree.
 
 AI clients that run `hs mcp serve` keep the old process until they restart. After upgrading, start
 a new session in Claude Code or Codex, or quit and reopen Claude Desktop; until then the client is
 still on the old version. Upgrading while a client is running is safe on every platform.
+Upgrading hs changes no Flow project; see [Upgrading](docs/upgrading.md) for Flows and the agent plugin.
 
 ## Feedback
 

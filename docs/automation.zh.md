@@ -82,11 +82,24 @@ $ hs project show --json
 `HS_PROGRESS=1` 在 stderr 输出带版本号的 `{"event":"hs.progress","version":1,...}`:`hs make` 的进度,
 以及任意命令等账号额度超过 5 秒时的 `kind: "rate_limit_wait"`。不带 `--json` 时,这类等待(以及等空闲任务位置)改为打印一行人读提示;带 `--json` 时什么都不打。
 
+### 任务
+
+命令返回后花生还会继续做的工作，发起它的命令都会多一个 `task` 字段：一个字符串，指明这项工作，例如
+`export:<task_id>`、`video:<run_id>`、`run:<run_id>`、`op:<id>` 或 `flow:<task_id>`。原样传给
+`hs task wait <task>` 或 `hs task stop <task>`；`hs task ls --json` 的每一行也带一个。原有的 `task_id`
+字段含义不变（仍是原始 id）。哪条命令发起哪类任务，见 `hs help task`。
+
+`hs task wait <task> --deadline 60 --json` 只读。到期时任务仍在进行是正常结果（`timed_out: true`、
+`still_running: true`、退出码 0）。`needs_action: true` 表示再等也没用：运行它的 `next_command`。
+任务结束但没有成功时报错（`ACTION_FAILED`、`VOICE_CHANGE_FAILED`）。任务相关的错误码有
+`INVALID_TASK_ID`（不是 hs 打印过的值）、`TASK_NOT_FOUND` 和 `TASK_NOT_STOPPABLE`（分镜改动已经发出，
+用 `hs history undo` 撤销）。
+
 ### 分镜编辑
 
 所有输出模式下，分镜修改默认等到生效；`--no-wait` 表示提交被接受后返回。
-`applied: false` 仍表示「还在跑」而不是失败,并附 `next_command`:一条只读的 `hs clip wait --pid ... --op ...`,用来稍后确认。
-`hs wait` 给出 `retry_after_ms`(毫秒,排队时非零)和 `next_commands`:按执行顺序排列的命令列表 —— 没有可跑的就是空列表,遇到提问或需要继续等时一条,分镜方案待确认时两条(先 `hs plan show --cost`,再 `hs plan confirm`)。正因为最后这种情况它是复数;其余地方 hs 一律用单数的 `next_command`。
+`applied: false` 仍表示「还在跑」而不是失败,并附一个 `task`（`op:<id>`）和 `next_command`:只读的 `hs task wait op:<id>`,用来稍后确认。
+`hs wait` 给出 `retry_after_ms`(毫秒,排队时非零)和 `next_commands`:按执行顺序排列的命令列表 —— 没有可跑的就是空列表,遇到提问或需要继续等时一条,分镜方案待确认时两条(先 `hs plan confirm --estimate`,再 `hs plan confirm`)。正因为最后这种情况它是复数;其余地方 hs 一律用单数的 `next_command`。
 
 ### 本版的破坏性变更
 
@@ -117,12 +130,14 @@ $ hs project show --json
 
 ## 三条控制流约定
 
-1. `hs` 不会问「你确定吗」。四条命令撤不回(`plan confirm` · `project rm` ·
-   排队中的 `fast on` · `publish --submit`):跑之前**先**跟人确认。`hs help account` 里那几条
-   只读命令能看到每一步会做什么、花多少。还有两处虽然能从存档点回退、但花生米扣了不退:生产后的
-   `settings voice`(`--cost` 先报价)和给文件或地址的 `material add` / `chat send --attach`(`material price` 先报价)。
+1. `hs` 不会问「你确定吗」。`hs help commands` 里标着 "spends/publishes/deletes" 的命令可能花积分、
+   公开发布或永久删除，其中四条撤不回(`plan confirm` · `project rm` · 排队中的 `fast on` ·
+   `publish --submit`):跑之前**先**跟人确认。花钱的命令加 `--estimate` 只报价、什么都不改
+   (`plan confirm`、`material add`、`video generate`、`style voice <id>`、`fast on`)。
+   还有两处虽然能从存档点回退、但花生米扣了不退:生产后的 `style voice`,以及给文件或地址的
+   `material add` / `chat send --attach`。实际花了多少看 `hs account bill`。
 2. 分镜写操作返回 `applied: false` 表示仍在后台执行,不是失败;照抄它的 `next_command` 确认。
-3. `hs wait` 返回 `timed_out: true` 表示本轮等待结束,再次调用即可。
+3. `hs wait` 或 `hs task wait <task>` 返回 `timed_out: true` 表示本轮等待结束,再次调用即可。
 
 完整字段与批量约定见 `hs help json`、`hs help errors`、`hs help batch`。
 
@@ -135,13 +150,33 @@ $ hs project show --json
 
 
 
+## 同时做很多个视频
+
+一个驱动程序可以并行跑很多个视频，每条命令都用 `--pid` 指明是哪一个：
+
+```bash
+export HS_PID_REQUIRED=1
+hs project create --script @a.txt --json
+hs wait --pid 123456789012345 --deadline 60 --json
+hs task ls --pid 123456789012345 --json
+```
+
+- 设置 `HS_PID_REQUIRED=1`。不设时漏传 `--pid` 会退回 `hs use` 记住的视频，批量时这会不声不响地
+  把命令打到别的视频上。
+- hs 知道账号的频率限制，并在本机所有 hs 进程之间排队，同时开很多个视频会按账号允许的最快速度
+  跑完，而不是失败。`HS_RATE_LIMIT_WAIT` 限制最多等多久。
+- 当天的新建额度（`DAILY_LIMIT`）和花生米余额由所有视频共用。
+- 从 `--json` 读结果，不要解析给人看的文字。
+
+完整说明见 `hs help batch`。
+
 ## 自动恢复与进度（高级）
 
 默认无需配置。以下接口为自动化与已有脚本保留，普通创作不需要逐项设置。
 
 `--max-questions` 只统计答题，不包含正常方案确认。`--max-continuations` 默认最多追加 3 次制作推进消息，在本机跨重启保留。达到 `CONTINUATION_LIMIT` 时保留项目，先检查对话，再明确提高上限；不会自动重建项目。
 
-`PLAN_CONTINUATION_UNCERTAIN` 表示推进请求可能已经生效。先用 `hs chat history --pid <pid>` 和 `hs project show --pid <pid>` 核对，不要盲目重复发送。排队等待和进度轮询不消耗推进次数。
+`PLAN_CONTINUATION_UNCERTAIN` 表示推进请求可能已经生效。先用 `hs chat history --pid <pid>` 和 `hs project show <pid>` 核对，不要盲目重复发送。排队等待和进度轮询不消耗推进次数。
 
 `REPAIR_CONTINUATION_UNCERTAIN` 表示修复已尝试提交，但尚未确认进展。CLI 在重启后保留已使用的修复次数，不会对同一个尚未确认的 run 重复提交修复。请先查看项目状态和对话记录。如果对话里失败之后没有新的一轮，说明修复没发到花生（例如 hs 恰好在发送前被杀）：用错误信息里给出的 `hs chat send --pid <pid> "…"` 自己发出，再续跑 `hs make`；新的一轮会解除这条记录。
 
@@ -151,12 +186,12 @@ $ hs project show --json
 
 `REPAIR_CONTINUATION_UNCERTAIN` 保留结果未明的修复，并附查看对话的命令。明确的鉴权或配额拒绝允许稍后重试；响应丢失不能作为再修一次的依据。回答不同：花生对同一批问题只收一次答案，所以响应丢失后下一次会照常重发。`ANSWER_CONTINUATION_UNCERTAIN` 表示尚无法核实答案是否被收下；一次拒绝不能证明之前那次已生效。先查看对话并等待，再决定是否需要重新回答。`hs make` 遇到这种情况会继续等，不会停下。`REPAIR_LIMIT` 和 `MAKE_STALLED` 返回退出码 5 并给出续跑命令（`REPAIR_LIMIT` 时会写明更高的 `--max-repairs`）；执行前应检查项目。成片成功会清除旧修复窗口。
 
-## MCP 重配音恢复
+## 重配音恢复
 
-MCP 每次调用都有时间上限。调用 `huasheng_edit_clip` 的 `action: "redub"` 后保留 `action.operation.id`，用 `huasheng_wait_for_action` 查询。录音生成完成不等于已应用：出现 `action.next_call` 时，按其中的工具名和完整参数继续，用 `operation_id` 应用已有录音，不重新生成。工作台会自动完成续跑。等待工具不会应用音频；应用请求丢失响应时，通过原操作 ID 只读核验，不要重新发起录音来重试。
+重新配音（`hs clip dub <clip>`）会打印一个任务 `op:<id>`。`hs task wait op:<id>` 只读。录音已生成但尚未应用时返回 `needs_action: true`、`done: false`，并给出一条 `hs clip dub --task <op_id>` 命令，用已有录音完成应用，不重新生成。只有实际音频匹配且合成完成，才算成功。
 
-CLI 配音恢复使用只读的 `hs clip wait --pid PID --clip CLIP --op dub`。录音已生成但未应用时返回 `needs_action: true`、`done: false`，有本机任务记录时给出完整的 `hs clip dub --task <id>` 命令；无记录则提示检查分镜，不能仅凭缓存应用。只有实际音频匹配且合成完成，才算成功。
+`RECORDING_PENDING`（退出码 1）表示已有未完成的本机录音任务，本次没有提交新录音。按返回的 `hs clip dub --pid <pid> --task <op_id>` 继续，或用 `hs task stop op:<id>` 丢弃待处理的录音；不要原样重试新录音命令。跟踪已有录音时，stderr 输出 `hs.operation_existing`；`hs.operation_started` 仅表示新操作已受理。
 
-`RECORDING_PENDING`（退出码 1）表示已有未完成的本机录音任务，本次没有提交新录音。按返回的 `hs clip dub --pid <pid> --task <id>` 继续，或用 `hs clip dub --pid <pid> --clip <clip> --cancel` 丢弃待处理试听；不要原样重试新录音命令。 跟踪已有录音时，stderr 输出 `hs.operation_existing`；`hs.operation_started` 仅表示新操作已受理。
+共享同一本机状态目录的 hs 调用不会同时为同一分镜提交两次配音：`CLIP_BUSY`（退出码 75）表示另一调用仍在提交。`ACTION_STATE_UNCERTAIN`（退出码 7）表示提交未获得已确认的回执；先检查分镜，再用 `hs task stop op:<id>` 丢弃待处理录音后重新生成。`ACTION_STATE_UNAVAILABLE`（退出码 1）表示本机任务记录无法读取或保存；恢复访问并检查远端状态后再决定是否重复写入。任务保存使用跨进程互斥，避免并发命令互相覆盖句柄。
 
-共享同一本机状态目录的 hs 调用不会同时为同一分镜提交两次配音：`CLIP_BUSY`（退出码 75）表示另一调用仍在提交。`ACTION_STATE_UNCERTAIN`（退出码 7）表示提交未获得已确认的回执；先检查分镜，再显式用 `--cancel` 丢弃待处理录音后重新生成。`ACTION_STATE_UNAVAILABLE`（退出码 1）表示本机任务记录无法读取或保存；恢复访问并检查远端状态后再决定是否重复写入。任务保存使用跨进程互斥，避免并发命令互相覆盖句柄。
+经 MCP 时，同样的命令通过 `hs_write` 运行，返回同样的任务值；见 [Agent 插件与 MCP](agents.zh.md)。

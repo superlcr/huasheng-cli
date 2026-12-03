@@ -93,13 +93,28 @@ its exit code stays `1` (`4` in `hs make`).
 the account's allowance. Without `--json`, such waits (and waits for a free task slot) print one human
 line instead; with `--json` they print nothing.
 
+### Tasks
+
+Every command that starts work Huasheng keeps doing after it returns adds a `task` field: one string
+that names that work, such as `export:<task_id>`, `video:<run_id>`, `run:<run_id>`, `op:<id>` or
+`flow:<task_id>`. Pass it unchanged to `hs task wait <task>` or `hs task stop <task>`; each row of
+`hs task ls --json` carries one too. Existing `task_id` fields keep their old meaning (the raw id).
+`hs help task` lists which command starts which kind.
+
+`hs task wait <task> --deadline 60 --json` only reads. A task still running at the deadline is a
+normal result (`timed_out: true`, `still_running: true`, exit 0). `needs_action: true` means
+waiting longer will not help: run its `next_command`. A task that ended without succeeding is an
+error (`ACTION_FAILED`, `VOICE_CHANGE_FAILED`). Task errors are `INVALID_TASK_ID` (not a value hs
+printed), `TASK_NOT_FOUND` and `TASK_NOT_STOPPABLE` (a clip change already sent; undo it with
+`hs history undo`).
+
 ### Clip edits
 
 Clip edits wait until applied in every output mode; `--no-wait` returns after acceptance. `applied: false` still means "running", not failed, and comes with
-`next_command`: a read-only `hs clip wait --pid ... --op ...` that confirms it later.
+a `task` (`op:<id>`) and `next_command`: the read-only `hs task wait op:<id>` that confirms it later.
 `hs wait` reports `retry_after_ms` (milliseconds, non-zero while queued) and `next_commands`, a list in the order to run
 them: empty when there is nothing to run, one command for a question or to keep waiting, and two for a storyboard
-(`hs plan show --cost`, then `hs plan confirm`). It is plural because of that last case; everywhere else hs uses the
+(`hs plan confirm --estimate`, then `hs plan confirm`). It is plural because of that last case; everywhere else hs uses the
 singular `next_command`.
 
 ### Breaking changes in this release
@@ -143,14 +158,16 @@ you, or when the video finishes or fails. See the release notes for the full lis
 
 ## Control-flow rules
 
-1. Nothing in `hs` asks "are you sure". Four commands cannot be undone
+1. Nothing in `hs` asks "are you sure". Commands marked "spends/publishes/deletes" in
+   `hs help commands` can spend credits, go public or delete for good, and four cannot be undone
    (`plan confirm` · `project rm` · `fast on` while queued · `publish --submit`): check with the
-   person **before** running them. The read-only commands in `hs help account` show what each
-   would do or cost. Two more spend credits that are not refunded even though the result can be
-   reverted from a checkpoint: `settings voice` once production has started (`--cost` quotes it) and
-   `material add` / `chat send --attach` with a file or URL (`material price` quotes it).
+   person **before** running them. `--estimate` on a spending command shows the price and changes
+   nothing (`plan confirm`, `material add`, `video generate`, `style voice <id>`, `fast on`).
+   Two spend credits that are not refunded even though the result can be reverted from a
+   checkpoint: `style voice` once production has started, and `material add` /
+   `chat send --attach` with a file or URL. What was actually spent is in `hs account bill`.
 2. `applied: false` means a clip operation is still running, not that it failed; run its `next_command`.
-3. `timed_out: true` from `hs wait` means call it again.
+3. `timed_out: true` from `hs wait` or `hs task wait <task>` means call it again.
 
 See `hs help json`, `hs help errors`, and `hs help batch` for the complete contract.
 
@@ -161,13 +178,34 @@ Positions change when clips are added, removed, split, or merged; automation sho
 
 
 
+## Running many videos
+
+One driver can run many videos in parallel, naming each with `--pid`:
+
+```bash
+export HS_PID_REQUIRED=1
+hs project create --script @a.txt --json
+hs wait --pid 123456789012345 --deadline 60 --json
+hs task ls --pid 123456789012345 --json
+```
+
+- Set `HS_PID_REQUIRED=1`. Without it a missing `--pid` falls back to the video remembered by
+  `hs use`, which in a batch quietly aims the command at the wrong video.
+- hs knows the account's rate limits and queues calls across every hs process on the machine, so
+  starting many videos at once finishes as fast as the account allows instead of failing.
+  `HS_RATE_LIMIT_WAIT` caps the wait.
+- Today's new-video allowance (`DAILY_LIMIT`) and the credit balance are shared by every video.
+- Read results from `--json`, never from the text meant for people.
+
+`hs help batch` is the complete guide.
+
 ## Recovery and progress (advanced)
 
 Defaults need no tuning. These interfaces remain available for automation and existing scripts; ordinary creation does not require setting them.
 
 `--max-questions` limits answers only; storyboard approval does not consume it. `--max-continuations` defaults to 3 additional production prompts after approval, saved locally across restarts. At `CONTINUATION_LIMIT`, the project is preserved: inspect its conversation before explicitly raising the limit.
 
-`PLAN_CONTINUATION_UNCERTAIN` means a continuation may have been accepted. Inspect `hs chat history --pid <pid>` and `hs project show --pid <pid>`; do not blindly resend. Progress polling and queue waiting do not consume attempts.
+`PLAN_CONTINUATION_UNCERTAIN` means a continuation may have been accepted. Inspect `hs chat history --pid <pid>` and `hs project show <pid>`; do not blindly resend. Progress polling and queue waiting do not consume attempts.
 
 `REPAIR_CONTINUATION_UNCERTAIN` means a repair was dispatched but progress is unconfirmed. The CLI preserves its attempt budget across restarts and will not submit another repair for the same unresolved run. Inspect project status and chat history before intervening. If the conversation shows no new round after the failure, the repair never reached Huasheng (for example, hs was killed right before sending it): send it yourself with the `hs chat send --pid <pid> "…"` command quoted in the error message, then resume `hs make`. The new round releases the record.
 
@@ -177,12 +215,12 @@ Defaults need no tuning. These interfaces remain available for automation and ex
 
 `REPAIR_CONTINUATION_UNCERTAIN` preserves an unverified repair and includes a conversation inspection command. Explicit account or quota rejections release it for a later retry; a lost response never authorizes a second repair. Answers differ: Huasheng accepts at most one answer per question batch, so after a lost response the next attempt sends the answer again. `ANSWER_CONTINUATION_UNCERTAIN` means acceptance could not be verified; a refusal alone does not prove that an earlier answer was accepted. Inspect the conversation and wait before deciding whether to answer again. `hs make` keeps waiting in that case instead of stopping. `REPAIR_LIMIT` and `MAKE_STALLED` exit with code 5 and print a resume command (after `REPAIR_LIMIT` it names a higher `--max-repairs`). Inspect the project before using it. Successful completion clears the repair recovery window.
 
-## MCP recording recovery
+## Recording recovery
 
-MCP calls are bounded. For `huasheng_edit_clip` with `action: "redub"`, retain `action.operation.id` and poll `huasheng_wait_for_action`. A ready recording is not yet applied: when `action.next_call` is present, call the indicated tool with its exact arguments. This uses `operation_id` to apply the existing recording, without generating another one. The workbench performs this continuation automatically. Waiting never applies audio. A lost apply reply retains the operation ID for read-only verification; do not start another recording to retry it.
+Re-recording a clip (`hs clip dub <clip>`) prints a task `op:<id>`. `hs task wait op:<id>` is read-only. A generated recording that is not applied yet returns `needs_action: true`, `done: false`, and an `hs clip dub --task <op_id>` command that applies the existing recording without generating another one. Only matching applied audio with completed assembly counts as success.
 
-For CLI recording recovery, `hs clip wait --pid PID --clip CLIP --op dub` is read-only. A generated recording that is not applied returns `needs_action: true`, `done: false`, and a `hs clip dub --task <id>` command when a local task exists; otherwise it asks you to inspect the clip instead of applying an untracked cache. Only matching applied audio with completed assembly counts as success.
+`RECORDING_PENDING` (exit 1) means an earlier local recording task is unfinished; this call submitted no new recording. Use the returned `hs clip dub --pid <pid> --task <op_id>` command to continue, or `hs task stop op:<id>` to discard the pending recording. Do not blindly retry the new-recording command. When tracking an existing recording, stderr emits `hs.operation_existing`; `hs.operation_started` is reserved for a newly accepted operation.
 
-`RECORDING_PENDING` (exit 1) means an earlier local recording task is unfinished; this call submitted no new recording. Use the returned `hs clip dub --pid <pid> --task <id>` command to continue, or `hs clip dub --pid <pid> --clip <clip> --cancel` to discard the pending preview. Do not blindly retry the new-recording command. When tracking an existing recording, stderr emits `hs.operation_existing`; `hs.operation_started` is reserved for a newly accepted operation.
+Concurrent hs calls sharing the same local state cannot submit two recordings for one clip: `CLIP_BUSY` (exit 75) means another call is still submitting. `ACTION_STATE_UNCERTAIN` (exit 7) means a submission lost its confirmed receipt; inspect the clip, then discard its pending recording with `hs task stop op:<id>` before starting another. `ACTION_STATE_UNAVAILABLE` (exit 1) means the local task records could not be read or saved; restore access and inspect remote state before repeating a write. Task records are saved under a cross-process lock so concurrent commands do not overwrite each other's handles.
 
-Concurrent hs calls sharing the same local state cannot submit two recordings for one clip: `CLIP_BUSY` (exit 75) means another call is still submitting. `ACTION_STATE_UNCERTAIN` (exit 7) means a submission lost its confirmed receipt; inspect the clip, then explicitly discard its pending recording with `--cancel` before starting another. `ACTION_STATE_UNAVAILABLE` (exit 1) means the local task records could not be read or saved; restore access and inspect remote state before repeating a write. Task records are saved under a cross-process lock so concurrent commands do not overwrite each other’s handles.
+Over MCP the same commands run through `hs_write` and the same task values come back; see [Agent plugin and MCP](agents.md).

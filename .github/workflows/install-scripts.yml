@@ -51,29 +51,40 @@ jobs:
             exit 1
           }
           Write-Host "✓ install.ps1 语法通过"
-      - name: 编码 —— 有中文就必须有 BOM
+      - name: 编码 —— 纯 ASCII,不带 BOM
         shell: pwsh
         run: |
-          # 🔴 Windows PowerShell 5.1(Windows 上默认那个)读**没有 BOM** 的 .ps1
-          #   按系统代码页解 —— 而这个脚本里有 21 处中文,没 BOM 就是一屏乱码。
-          #   走「手动下载再本地跑」那条路的用户会直接撞上。
+          # 🔴 `irm <url> | iex` 拿到的字符串保留 BOM(GitHub raw 也一样,没 charset 的镜像
+          #   还会把它解成 3 个 Latin-1 字符),解析器不把它当空白,第一行就成了命令 `?#`:
+          #   报 CommandNotFound,EAP=Stop 时整个安装中止。纯 ASCII 的脚本 PS 5.1 有没有
+          #   BOM 读出来都一样,所以规则是:不许 BOM,出现任何非 ASCII 字节就失败。
           $bytes = [System.IO.File]::ReadAllBytes('./install.ps1')
-          if ($bytes[0] -ne 0xEF -or $bytes[1] -ne 0xBB -or $bytes[2] -ne 0xBF) {
-            Write-Host "X install.ps1 缺 UTF-8 BOM —— PS 5.1 会把中文读成乱码"; exit 1
+          if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) {
+            Write-Host "X install.ps1 带了 UTF-8 BOM: irm | iex 会把它当成第一行的命令"; exit 1
           }
-          Write-Host "OK 有 BOM"
+          $bad = @(for ($i = 0; $i -lt $bytes.Length; $i++) { if ($bytes[$i] -gt 0x7E) { $i } })
+          if ($bad.Count -gt 0) {
+            Write-Host "X install.ps1 有非 ASCII 字节(第一个在字节 $($bad[0])),破折号请写成 -"; exit 1
+          }
+          Write-Host "OK 纯 ASCII,无 BOM"
 
-      - name: BOM 不能把 irm-iex 那条路搞坏
+      - name: irm-iex 那条路:整个脚本是一个 & { } 作用域
         shell: pwsh
         run: |
-          # README 主推的装法是 `irm <url> | iex`,而 iex 收到的是**字符串**。
-          # 加 BOM 之后那个字符串开头可能多一个看不见的 U+FEFF,
-          # 足以让 iex 报「Unexpected token」—— 那等于把用户的第一条命令修坏了。
-          # 这里按 iex 的实际做法(拿一段原始文本建 ScriptBlock)验一遍。
+          # README 主推的装法是 `irm <url> | iex`,iex 收到的是**字符串**,而且不建作用域:
+          # 脚本顶层的 $ErrorActionPreference 和变量会留在用户窗口里。
+          # 这里按 iex 的实际做法(拿原始文本建 ScriptBlock)验一遍,并要求唯一的语句是 `& { ... }`。
           $raw = Get-Content -Raw -Encoding UTF8 ./install.ps1
-          try { $null = [ScriptBlock]::Create($raw) }
-          catch { Write-Host "X 加了 BOM 之后 iex 那条路解析失败: $_"; exit 1 }
-          Write-Host "OK iex 路径照样解析得了"
+          try { $sb = [ScriptBlock]::Create($raw) }
+          catch { Write-Host "X iex 那条路解析失败: $_"; exit 1 }
+          $st = $sb.Ast.EndBlock.Statements
+          $ok = $st.Count -eq 1 -and $st[0] -is [System.Management.Automation.Language.PipelineAst] -and
+                $st[0].PipelineElements.Count -eq 1 -and
+                $st[0].PipelineElements[0] -is [System.Management.Automation.Language.CommandAst] -and
+                $st[0].PipelineElements[0].InvocationOperator -eq 'Ampersand' -and
+                $st[0].PipelineElements[0].CommandElements[0] -is [System.Management.Automation.Language.ScriptBlockExpressionAst]
+          if (-not $ok) { Write-Host "X install.ps1 的顶层必须只有一条 & { ... }(第一条语句: $($st[0].Extent.Text.Split("`n")[0]))"; exit 1 }
+          Write-Host "OK iex 路径解析得了,且只有一个 & { } 作用域"
 
       - name: PSScriptAnalyzer
         shell: pwsh

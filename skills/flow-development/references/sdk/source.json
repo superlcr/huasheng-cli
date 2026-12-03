@@ -1,0 +1,19 @@
+{
+  "source_commit": "cdd437137e02706e5c6e14d118bf76ebe602f5bc",
+  "sdk_version": "0.6.23",
+  "runtime_version": "0.2.0-preview.37",
+  "sdk_tarball": "https://boss.hdslb.com/aigc-public/huasheng/flow/sdk/0.6.23/da0ef219e95a8c88b7e1e8fa24ea42c83281e9f2a89848e1772ca87c4e9e1889/huasheng-flow-sdk-0.6.23.tgz",
+  "sdk_sha256": "da0ef219e95a8c88b7e1e8fa24ea42c83281e9f2a89848e1772ca87c4e9e1889",
+  "sha256": {
+    "DEVELOPMENT.md": "59b6b9b7e52359b56836feaf374b4106ae378c33ca4c5a86c01f3830bec9cd95",
+    "DEVELOPMENT.en.md": "55fdba8341cab1268cb7004bf57004b612b03d31e68360a78dfa7f8dc62d709f",
+    "PLUGIN-SPEC.md": "307ae0dd44765e4bb4c28a027ce66efed6c16e6a7d9adc0d7a1a80bee4ab45fe",
+    "PROJECT-SNAPSHOT.md": "992d6469f56473f592b3da6d889787178384a36873561e79f0e9b3f19405ed95",
+    "MIGRATION-0.4.md": "b833fa2c641a380405b67b7219b130e3f2f05f8469356a8306d15d37ae7740f7",
+    "MIGRATION-0.5.md": "31b19554f53a6db3dd8baa22d5ae38b48270f46ac0b7e76077f977c368c9bc00",
+    "MIGRATION-0.6.md": "cdc2011e5b4cd4dd9dd995e657bbf06115758bdf7ae86a759c9824130f254d5d",
+    "index.d.ts": "55b292d0da644598cfbee797880e46b73d512d2a9e6312da2e7b7d571bfaf1d0",
+    "mt-project.d.ts": "7e6d794e09fb2675f9587dc93a4ae976c8dfc1004965a15270af8777f7c6cfdf",
+    "project-snapshot.d.ts": "9f2dd9636ee188539eab2f44a4ac5e316e828cae02abdb7236e5e5364eeba252"
+  }
+}

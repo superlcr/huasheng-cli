@@ -24,7 +24,7 @@ CI 或容器中可以用 `HS_CREDENTIALS_FILE` / `HS_STATE_FILE` 更改位置。
 ## 网络与可观测信息
 
 `hs` 只连接完成操作所需的花生服务和 B 站登录 / 投稿接口,没有独立遥测通道。唯一的例外是版本检查:
-每天最多一次,跑命令、或 AI 客户端启动 `hs mcp serve` 时,它向 GitHub(`api.github.com`、`github.com`)
+每小时至多一次,跑命令、或 AI 客户端运行 `hs mcp serve` 期间,它向 GitHub(`api.github.com`、`github.com`)
 和 npm registry(`registry.npmjs.org`、`registry.npmmirror.com`)取最新版本号(`User-Agent` 里只带 hs 自己的版本),
 有新版本就提示一句。它从不自己下载或安装任何东西,只有 `hs upgrade` 会从该版本的 GitHub release 下载并校验 SHA256
 (装的是 GitHub release 上**安装包与 `SHA256SUMS` 都已就位**的最高版本;npm 上已发布、GitHub 文件还没传完的版本会跳过)。
@@ -34,7 +34,7 @@ CI 或容器中可以用 `HS_CREDENTIALS_FILE` / `HS_STATE_FILE` 更改位置。
 
 ```text
 hs/<版本号> (cli; darwin-arm64; project create)
-hs/<版本号> (mcp; darwin-arm64; huasheng_create_project)
+hs/<版本号> (mcp; darwin-arm64; project create)
 ```
 
 其中不包含文稿、标题、pid、文件名或素材内容。文稿、口播音频和素材会上传到花生用于生成视频;
@@ -47,4 +47,3 @@ hs/<版本号> (mcp; darwin-arm64; huasheng_create_project)
 - macOS 11 及以上(Apple Silicon / Intel)
 - Linux glibc 2.31 及以上
 - Windows 10 及以上,x64;Windows on ARM 通过 x64 模拟层运行
-

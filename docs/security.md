@@ -24,8 +24,8 @@ Use `HS_CREDENTIALS_FILE` and `HS_STATE_FILE` to change these paths in CI or con
 ## Network and observable metadata
 
 `hs` connects only to Huasheng and the Bilibili sign-in/publishing endpoints required for your
-request. It has no separate telemetry channel. The one exception is an update check: at most once a
-day, when you run a command or when an AI client starts `hs mcp serve`, it fetches the latest
+request. It has no separate telemetry channel. The one exception is an update check: at most once an
+hour, when you run a command or while an AI client runs `hs mcp serve`, it fetches the latest
 release number from GitHub (`api.github.com`, `github.com`) and the npm registry (`registry.npmjs.org`,
 `registry.npmmirror.com`), sending only the hs version in `User-Agent`, and mentions it if a newer one
 exists. It never downloads or installs anything by itself; only `hs upgrade` does, from the GitHub
@@ -43,7 +43,7 @@ not include scripts, titles, pids, filenames, or footage contents. It looks like
 
 ```text
 hs/<version> (cli; darwin-arm64; project create)
-hs/<version> (mcp; darwin-arm64; huasheng_create_project)
+hs/<version> (mcp; darwin-arm64; project create)
 ```
 
 Scripts, narration recordings, and footage are uploaded to Huasheng to make the video. Only
@@ -54,4 +54,3 @@ Scripts, narration recordings, and footage are uploaded to Huasheng to make the 
 - macOS 11 or later (Apple Silicon or Intel)
 - Linux with glibc 2.31 or later
 - Windows 10 or later, x64; Windows on ARM uses x64 emulation
-
