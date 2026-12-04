@@ -1,102 +1,35 @@
-# ⚠️ This repository has been officially adopted and migrated
-
-**hs CLI has been officially adopted by Huasheng and moved to the organization repository:**
-
-➡️ **[huasheng-labs/huasheng-cli](https://github.com/huasheng-labs/huasheng-cli)**
-
-**All future updates, releases, and support will be provided in the new repository.**
-
----
-
-## Migration Guide
-
-### New Installation
-
-**Install Script (macOS, Linux, Windows/WSL):**
-```bash
-curl -fsSL https://raw.githubusercontent.com/huasheng-labs/huasheng-cli/main/install.sh | sh
-```
-
-**npm:**
-```bash
-npm install -g @huasheng-labs/hs
-```
-
-### Existing Users
-
-If you installed hs before 2026-12-04, **your installation will not automatically upgrade to the new location**. The `hs upgrade` command checks this old repository and will continue to show v0.6.2 as the latest.
-
-**To move to the new official releases**, reinstall using one of the commands above. Your credentials and projects are preserved.
-
----
-
-## Why the Migration?
-
-Huasheng has officially adopted the hs CLI project. The new repository under `huasheng-labs` represents the official, actively maintained version with ongoing development and support.
-
----
-
-## About v0.6.2 (Last Release Here)
-
-v0.6.2 (2026-11-03) is the final release in this repository. It remains fully functional and is the last version before Flows were introduced.
-
-**New features since v0.6.2:**
-- **Flow library** — Browse and use published video workflows (`hs flow ls`, `hs film --flow <id>`)
-- Performance improvements and bug fixes
-
----
-
-# ⚠️ 本仓库已被官方收录并迁移
-
-**hs CLI 已被花生正式收录，并迁移至组织仓库：**
-
-➡️ **[huasheng-labs/huasheng-cli](https://github.com/huasheng-labs/huasheng-cli)**
-
-**后续所有更新、发布和支持均在新仓库提供。**
-
----
-
-## 迁移指南
-
-### 新用户安装
-
-**安装脚本（macOS、Linux、Windows/WSL）：**
-```bash
-curl -fsSL https://raw.githubusercontent.com/huasheng-labs/huasheng-cli/main/install.sh | sh
-```
-
-**npm：**
-```bash
-npm install -g @huasheng-labs/hs
-```
-
-### 老用户升级
-
-如果你在 2026-12-04 之前安装了 hs，**你的安装不会自动升级到新位置**。`hs upgrade` 命令检查的是本仓库，会继续显示 v0.6.2 为最新版本。
-
-**要使用新的官方版本**，请用上述命令重新安装。你的登录凭据和项目会保留。
-
----
-
-## 为什么迁移？
-
-花生已正式收录 hs CLI 项目。`huasheng-labs` 下的新仓库代表官方、actively maintained 的版本，持续开发和支持。
-
----
-
-## 关于 v0.6.2（本仓库最后版本）
-
-v0.6.2 (2026-11-03) 是本仓库的最后一个版本，功能完整，是 Flow 功能引入前的最后版本。
-
-**v0.6.2 之后的新功能：**
-- **Flow 库** — 浏览和使用已发布的视频工作流（`hs flow ls`、`hs film --flow <id>`）
-- 性能优化和问题修复
-
----
-
-**For questions and support, visit the new repository: [huasheng-labs/huasheng-cli](https://github.com/huasheng-labs/huasheng-cli)**
-
-**问题和支持请访问新仓库：[huasheng-labs/huasheng-cli](https://github.com/huasheng-labs/huasheng-cli)**
+> ## ⚠️ 本仓库已官方收录并迁移 / This repository has moved
+>
+> **hs CLI 已由花生官方维护，迁移至组织仓库：[huasheng-labs/huasheng-cli](https://github.com/huasheng-labs/huasheng-cli)**
+> **hs CLI is now officially maintained at [huasheng-labs/huasheng-cli](https://github.com/huasheng-labs/huasheng-cli).**
+>
+> 本仓库保留 **v0.6.3** 作为最后的迁移桥接版本（Flow 功能引入前的最后一条线）。
+> This repository keeps **v0.6.3** as a bridge release.
+>
+> ### 已安装的用户怎么升级 / How to upgrade
+>
+> ```bash
+> hs upgrade    # 第一次：0.6.x → 0.6.3
+> hs upgrade    # 第二次：自动切到新仓库的 0.7.0（含 Flow）
+> ```
+>
+> npm 装的用户（`@superlcr/hs`）第二次会先自动卸载旧包、再装 `@huasheng-labs/hs`。
+> 旧包已标记 deprecated，之后不会再更新。
+>
+> 直接重装也可以 / Or reinstall directly:
+>
+> ```bash
+> curl -fsSL https://raw.githubusercontent.com/huasheng-labs/huasheng-cli/main/install.sh | sh
+> npm install -g @huasheng-labs/hs
+> ```
+>
+> ### 新版本有什么 / What's new in 0.7.0
+>
+> - **Flow 库**：`hs flow ls` 浏览已发布的视频工作流，`hs make --flow <id>` 用它出片
+> - 命令按用途重整（`film show` → `project show --timeline` 等），详见新仓库的发布说明
+>
+> 登录凭据和项目都会保留，不需要重新登录。
+> Credentials and projects are preserved.
 
 ---
 
